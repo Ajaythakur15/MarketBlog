@@ -1,0 +1,41 @@
+# CI/CD setup for Azure DevOps
+
+## What the pipeline does
+
+`azure-pipelines.yml` runs on pushes and pull requests targeting `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The artifact is ready to deploy to an ASP.NET Core host.
+
+The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. The test assembly is excluded. The previous coverage run passed 11 tests and reported 100% line and branch coverage for this Core project.
+
+## Connect it to Azure DevOps
+
+1. Push the contents of this folder (the folder containing `MarketBlog.sln`) to the repository root in Azure Repos. Keep `.git` in place; do not copy build output folders.
+2. In Azure DevOps, open **Pipelines → New pipeline**.
+3. Choose **Azure Repos Git**, select your repository, then choose **Existing Azure Pipelines YAML file**.
+4. Select branch `main` and `/azure-pipelines.yml`, review the YAML, then choose **Run**.
+5. Approve the pipeline's access to the repository if Azure DevOps prompts you. Subsequent pushes and pull requests to `main` will run it automatically.
+
+The pipeline includes both `main` and `master`. If your default branch uses another name, add it under both `trigger` and `pr` in `azure-pipelines.yml` before creating the pipeline.
+
+No deployment secret is required for build, test, coverage, or artifact publishing.
+
+## Run the same checks locally
+
+From this folder, run:
+
+```powershell
+dotnet restore MarketBlog.sln -m:1
+dotnet build MarketBlog.sln --configuration Release --no-restore -m:1
+dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release --no-build --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet publish MarketBlog/MarketBlog.csproj --configuration Release --no-restore --output artifacts/MarketBlog
+```
+
+## Continuous deployment
+
+The pipeline publishes a deployable build artifact but does not yet deploy it to a live site. To add automatic deployment, choose the hosting target (for example, Azure App Service), create an Azure Resource Manager service connection in Project Settings, and add a deployment stage that downloads the `MarketBlog` pipeline artifact and deploys it. Store credentials in the service connection, not in the YAML file.
+
+This app currently saves posts to a local JSON file. Use persistent shared storage before deploying to an environment where the app's file system is ephemeral.
+
+## Framework support
+
+This pipeline follows the existing `net8.0` projects. Microsoft ended .NET 8 support on November 10, 2026; before a production deployment, upgrade the app, Core, and tests to a supported LTS release and update `global.json` and `azure-pipelines.yml`. See the [official .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+

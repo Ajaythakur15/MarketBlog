@@ -1,0 +1,15 @@
+[
+  {
+    "Id": "b1611ef0-ce4a-4c91-8295-f356de1fd3ac",
+    "Title": "Londiybaz",
+    "Content": "Test",
+    "Author": "Ajay Thakur",
+    "Category": "Bazi",
+    "Excerpt": "Test",
+    "Slug": "londiybaz",
+    "IsPublished": true,
+    "CreatedAt": "2026-11-25T12:05:05.4756173+00:00",
+    "UpdatedAt": "2026-11-25T12:05:05.5176045+00:00",
+    "PublishedAt": "2026-11-25T12:05:05.5177625+00:00"
+  }
+]

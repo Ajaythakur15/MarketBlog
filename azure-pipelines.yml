@@ -1,0 +1,79 @@
+trigger:
+  branches:
+    include:
+      - main
+      - master
+
+pr:
+  branches:
+    include:
+      - main
+      - master
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  buildConfiguration: Release
+  testResultsDirectory: '$(Agent.TempDirectory)/TestResults'
+
+steps:
+  - task: UseDotNet@2
+    displayName: Install .NET SDK
+    inputs:
+      packageType: sdk
+      version: 8.0.x
+
+  - script: dotnet restore MarketBlog.sln -m:1
+    displayName: Restore solution
+
+  - script: dotnet build MarketBlog.sln --configuration $(buildConfiguration) --no-restore -m:1
+    displayName: Build solution
+
+  - script: >-
+      dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj
+      --configuration $(buildConfiguration)
+      --no-build
+      --no-restore
+      --settings coverage.runsettings
+      --collect:"XPlat Code Coverage"
+      --logger "trx;LogFileName=tests.trx"
+      --results-directory "$(testResultsDirectory)"
+    displayName: Run tests and collect coverage
+
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '**/*.trx'
+      searchFolder: '$(testResultsDirectory)'
+      mergeTestResults: true
+      failTaskOnFailedTests: true
+      testRunTitle: MarketBlog NUnit tests
+
+  - task: PublishCodeCoverageResults@2
+    displayName: Publish code coverage
+    condition: succeededOrFailed()
+    inputs:
+      summaryFileLocation: '$(testResultsDirectory)/**/coverage.cobertura.xml'
+      failIfCoverageEmpty: true
+      pathToSources: '$(Build.SourcesDirectory)'
+
+  - script: >-
+      dotnet publish MarketBlog/MarketBlog.csproj
+      --configuration $(buildConfiguration)
+      --no-build
+      --no-restore
+      --output "$(Build.ArtifactStagingDirectory)/MarketBlog"
+    displayName: Publish deployable application
+    condition: succeeded()
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish deployment artifact
+    condition: succeeded()
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)/MarketBlog'
+      artifact: MarketBlog
+      publishLocation: pipeline
+
