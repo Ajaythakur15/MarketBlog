@@ -2,7 +2,7 @@
 
 ## What the pipeline does
 
-`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The artifact is ready to deploy to an ASP.NET Core host.
+`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
 
 The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. The test assembly is excluded. The local coverage run passed 11 tests and reported 100% line and branch coverage for this Core project.
 
@@ -12,7 +12,7 @@ The coverage runsettings scope the report to `MarketBlog.Core`, where the input 
 2. In Azure DevOps, open **Pipelines → New pipeline**.
 3. Choose **Azure Repos Git**, select your repository, then choose **Existing Azure Pipelines YAML file**.
 4. Select branch `master` and `/azure-pipelines.yml`, review the YAML, and choose **Run**.
-5. Approve the pipeline's access to the repository if Azure DevOps prompts you. Pushes to `main` or `master` will then trigger the pipeline.
+5. Approve the pipeline's access to the repository if Azure DevOps prompts you. Confirm your self-hosted agent is online in **Organization settings → Agent pools → Default → Agents**. If prompted, authorize the pipeline to use the `Default` pool. Pushes to `main` or `master` will then trigger the pipeline.
 6. To validate pull requests into `master`, open **Repos → Branches**, choose `master`, open **Branch policies**, add **Build validation**, select this pipeline, set the trigger to **Automatic**, and mark the policy **Required**.
 
 Azure Repos Git uses branch policies for PR validation; a YAML `pr:` block does not enable it. If your branch uses a name other than `main` or `master`, add it under `trigger.branches.include` in `azure-pipelines.yml`. For PR validation on that branch, also add a Build validation branch policy.
