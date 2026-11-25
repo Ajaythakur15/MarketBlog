@@ -2,19 +2,20 @@
 
 ## What the pipeline does
 
-`azure-pipelines.yml` runs on pushes and pull requests targeting `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The artifact is ready to deploy to an ASP.NET Core host.
+`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The artifact is ready to deploy to an ASP.NET Core host.
 
-The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. The test assembly is excluded. The previous coverage run passed 11 tests and reported 100% line and branch coverage for this Core project.
+The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. The test assembly is excluded. The local coverage run passed 11 tests and reported 100% line and branch coverage for this Core project.
 
 ## Connect it to Azure DevOps
 
-1. Push the contents of this folder (the folder containing `MarketBlog.sln`) to the repository root in Azure Repos. Keep `.git` in place; do not copy build output folders.
+1. Commit and push the contents of this folder (the folder containing `MarketBlog.sln`) to the Azure Repos repository root. Keep `.git` in place; do not commit build output folders.
 2. In Azure DevOps, open **Pipelines → New pipeline**.
 3. Choose **Azure Repos Git**, select your repository, then choose **Existing Azure Pipelines YAML file**.
-4. Select branch `main` and `/azure-pipelines.yml`, review the YAML, then choose **Run**.
-5. Approve the pipeline's access to the repository if Azure DevOps prompts you. Subsequent pushes and pull requests to `main` will run it automatically.
+4. Select branch `master` and `/azure-pipelines.yml`, review the YAML, and choose **Run**.
+5. Approve the pipeline's access to the repository if Azure DevOps prompts you. Pushes to `main` or `master` will then trigger the pipeline.
+6. To validate pull requests into `master`, open **Repos → Branches**, choose `master`, open **Branch policies**, add **Build validation**, select this pipeline, set the trigger to **Automatic**, and mark the policy **Required**.
 
-The pipeline includes both `main` and `master`. If your default branch uses another name, add it under both `trigger` and `pr` in `azure-pipelines.yml` before creating the pipeline.
+Azure Repos Git uses branch policies for PR validation; a YAML `pr:` block does not enable it. If your branch uses a name other than `main` or `master`, add it under `trigger.branches.include` in `azure-pipelines.yml`. For PR validation on that branch, also add a Build validation branch policy.
 
 No deployment secret is required for build, test, coverage, or artifact publishing.
 
@@ -38,4 +39,3 @@ This app currently saves posts to a local JSON file. Use persistent shared stora
 ## Framework support
 
 This pipeline follows the existing `net8.0` projects. Microsoft ended .NET 8 support on November 10, 2026; before a production deployment, upgrade the app, Core, and tests to a supported LTS release and update `global.json` and `azure-pipelines.yml`. See the [official .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
-
