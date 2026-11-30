@@ -16,6 +16,9 @@ $testDataDirectory = Join-Path $testTempRoot "MarketBlogUiTests\$([guid]::NewGui
 $standardOutput = Join-Path $testDataDirectory 'app.stdout.log'
 $standardError = Join-Path $testDataDirectory 'app.stderr.log'
 $appProcess = $null
+$previousAdminPassword = $env:MARKETBLOG_ADMIN_PASSWORD
+$previousBaseUrl = $env:MARKETBLOG_UI_BASE_URL
+$previousDataDirectory = $env:MARKETBLOG_DATA_DIRECTORY
 
 if (!$ResultsDirectory) {
     $ResultsDirectory = Join-Path $repositoryRoot 'TestResults\UiTests'
@@ -66,4 +69,11 @@ finally {
     if ($null -ne $appProcess -and !$appProcess.HasExited) {
         Stop-Process -Id $appProcess.Id -Force
     }
+
+    if ($null -eq $previousAdminPassword) { Remove-Item Env:MARKETBLOG_ADMIN_PASSWORD -ErrorAction SilentlyContinue }
+    else { $env:MARKETBLOG_ADMIN_PASSWORD = $previousAdminPassword }
+    if ($null -eq $previousBaseUrl) { Remove-Item Env:MARKETBLOG_UI_BASE_URL -ErrorAction SilentlyContinue }
+    else { $env:MARKETBLOG_UI_BASE_URL = $previousBaseUrl }
+    if ($null -eq $previousDataDirectory) { Remove-Item Env:MARKETBLOG_DATA_DIRECTORY -ErrorAction SilentlyContinue }
+    else { $env:MARKETBLOG_DATA_DIRECTORY = $previousDataDirectory }
 }
