@@ -5,7 +5,11 @@ using System.Text.RegularExpressions;
 var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 app.UseStaticFiles();
-var dataFile = Path.Combine(app.Environment.ContentRootPath, "App_Data", "posts.json");
+var configuredDataDirectory = Environment.GetEnvironmentVariable("MARKETBLOG_DATA_DIRECTORY");
+var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
+    ? Path.Combine(app.Environment.ContentRootPath, "App_Data")
+    : Path.GetFullPath(configuredDataDirectory);
+var dataFile = Path.Combine(dataDirectory, "posts.json");
 Directory.CreateDirectory(Path.GetDirectoryName(dataFile)!);
 var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
 var gate = new SemaphoreSlim(1, 1);
@@ -19,7 +23,12 @@ async Task<List<Post>> LoadPosts()
 async Task SavePosts(List<Post> posts)
 {
     await gate.WaitAsync();
-    try { await File.WriteAllTextAsync(dataFile, JsonSerializer.Serialize(posts, jsonOptions)); }
+    try
+    {
+        var temporaryFile = dataFile + ".tmp";
+        await File.WriteAllTextAsync(temporaryFile, JsonSerializer.Serialize(posts, jsonOptions));
+        File.Move(temporaryFile, dataFile, overwrite: true);
+    }
     finally { gate.Release(); }
 }
 string E(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
@@ -33,7 +42,9 @@ string Card(Post p)
     return $"""<article class="card" data-category="{E(category)}" data-search="{E(searchText)}"><div class="card-meta"><span class="tag">{E(category)}</span><span>{p.PublishedAt:MMM d, yyyy}</span></div><h2><a href="/p/{E(p.Slug)}">{E(p.Title)}</a></h2><p>{E(p.Excerpt)}</p><div class="byline"><span class="avatar">{E((p.Author.Length > 0 ? p.Author[0] : 'A').ToString().ToUpper())}</span><span>{E(p.Author)} <small>· {ReadTime(p.Content)}</small></span><a class="arrow" href="/p/{E(p.Slug)}">↗</a></div></article>""";
 }
 
-app.MapGet("/", async () =>
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+
+app.MapGet("/", async (HttpRequest request) =>
 {
     var all = await LoadPosts(); var published = all.Where(p => p.IsPublished).OrderByDescending(p => p.PublishedAt).ToList();
     var cards = published.Count == 0 ? "<div class='empty'><div class='empty-icon'>✳</div><h2>Your first story starts here.</h2><p>Write something worth sharing, then publish it for the world to read.</p><a class='button' href='/write'>Create your first post <span>↗</span></a></div>" : $"<div class='grid'>{string.Join("", published.Select(Card))}</div>";
@@ -41,7 +52,9 @@ app.MapGet("/", async () =>
     var storyTools = published.Count == 0 ? "" : $$$"""<section class="story-tools" aria-label="Search and filter stories"><label class="story-search"><span aria-hidden="true">⌕</span><input id="story-search" type="search" placeholder="Search stories, authors, or ideas" aria-label="Search stories"><kbd>/</kbd></label><div class="topic-filters" role="group" aria-label="Filter stories by topic"><button class="topic-chip active" type="button" data-topic="*" aria-pressed="true">All topics</button>{{{string.Join("", categories.Select(c => $"<button class=\"topic-chip\" type=\"button\" data-topic=\"{E(c)}\" aria-pressed=\"false\">{E(c)}</button>"))}}}</div><p class="story-count" aria-live="polite"><strong>{{{published.Count}}}</strong> stories</p><p class="no-matches" hidden>No stories match that search. Try another word or topic.</p></section><script>const storyCards=[...document.querySelectorAll('.card')],searchBox=document.querySelector('#story-search'),topicButtons=[...document.querySelectorAll('.topic-chip')],countLabel=document.querySelector('.story-count strong'),noMatches=document.querySelector('.no-matches');let activeTopic='*';function filterStories(){const query=searchBox.value.trim().toLocaleLowerCase();let shown=0;for(const card of storyCards){const matchesTopic=activeTopic==='*'||card.dataset.category.toLocaleLowerCase()===activeTopic.toLocaleLowerCase();const matchesQuery=card.dataset.search.toLocaleLowerCase().includes(query);card.hidden=!(matchesTopic&&matchesQuery);if(!card.hidden)shown++;}countLabel.textContent=shown;noMatches.hidden=shown!==0;}searchBox.addEventListener('input',filterStories);topicButtons.forEach(button=>button.addEventListener('click',()=>{activeTopic=button.dataset.topic;topicButtons.forEach(item=>{const selected=item===button;item.classList.toggle('active',selected);item.setAttribute('aria-pressed',String(selected));});filterStories();}));document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();searchBox.focus();}});</script>""";
     var drafts = all.Where(p => !p.IsPublished).OrderByDescending(p => p.UpdatedAt).ToList();
     var draftSection = drafts.Count == 0 ? "" : $"<section class='drafts'><h3>Your drafts <span>{drafts.Count}</span></h3><div class='draft-list'>{string.Join("", drafts.Select(p => $"<a href='/edit/{p.Id}'><span>{E(p.Title)}</span><small>Edited {p.UpdatedAt:MMM d}</small><b>→</b></a>"))}</div></section>";
-    return Results.Content(Layout("Stories for curious minds", $"<main><section class='hero'><div class='eyebrow'><i></i> A HOME FOR YOUR IDEAS</div><h1>Make room for<br><em>good ideas.</em></h1><p>A little corner of the internet for your stories, thoughts, and things worth sharing.</p><a class='button' href='/write'>Start writing <span>↗</span></a><div class='hero-note'>YOUR WORDS. YOUR SPACE. OUT IN THE WORLD.</div></section><section class='feed-head'><div><div class='eyebrow'>THE LATEST</div><h2>Fresh off the page</h2></div><span>{published.Count} {(published.Count == 1 ? "story" : "stories")}</span></section>{storyTools}{cards}{draftSection}</main>"), "text/html");
+    var notice = request.Query.ContainsKey("saved") ? "Draft saved. Pick it up whenever you’re ready." : request.Query.ContainsKey("deleted") ? "Story deleted." : "";
+    var noticeHtml = string.IsNullOrEmpty(notice) ? "" : $"<div class='notice' role='status'><span>{E(notice)}</span><button type='button' aria-label='Dismiss message' onclick='this.parentElement.remove()'>×</button></div>";
+    return Results.Content(Layout("Stories for curious minds", $"<main>{noticeHtml}<section class='hero'><div class='eyebrow'><i></i> A HOME FOR YOUR IDEAS</div><h1>Make room for<br><em>good ideas.</em></h1><p>A little corner of the internet for your stories, thoughts, and things worth sharing.</p><a class='button' href='/write'>Start writing <span>↗</span></a><div class='hero-note'>YOUR WORDS. YOUR SPACE. OUT IN THE WORLD.</div></section><section class='feed-head'><div><div class='eyebrow'>THE LATEST</div><h2>Fresh off the page</h2></div><span>{published.Count} {(published.Count == 1 ? "story" : "stories")}</span></section>{storyTools}{cards}{draftSection}</main>"), "text/html");
 });
 
 app.MapGet("/write", () => Results.Content(Layout("Write a story", Form(null)), "text/html"));
@@ -67,7 +80,7 @@ app.MapPost("/save", async (HttpRequest req) =>
     var baseSlug=post.Slug; var n=2; while(posts.Any(x=>x.Id!=post.Id && x.Slug==post.Slug)) post.Slug=$"{baseSlug}-{n++}";
     await SavePosts(posts); return Results.Redirect(requestedPublish ? $"/p/{post.Slug}?new=1" : "/?saved=1");
 });
-app.MapPost("/delete/{id:guid}", async (Guid id) => { var posts=await LoadPosts(); posts.RemoveAll(p=>p.Id==id); await SavePosts(posts); return Results.Redirect("/"); });
+app.MapPost("/delete/{id:guid}", async (Guid id) => { var posts=await LoadPosts(); posts.RemoveAll(p=>p.Id==id); await SavePosts(posts); return Results.Redirect("/?deleted=1"); });
 app.MapGet("/p/{slug}", async (string slug, HttpRequest req) =>
 {
     var p=(await LoadPosts()).FirstOrDefault(x=>x.Slug==slug && x.IsPublished); if(p is null) return Results.NotFound();

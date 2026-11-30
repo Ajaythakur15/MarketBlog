@@ -10,7 +10,7 @@ A single-writer blogging app built with C# and ASP.NET Core 8.
 
 Or run `dotnet run --project MarketBlog/MarketBlog.csproj` from this folder.
 
-Posts are saved in `MarketBlog/App_Data/posts.json`.
+Posts are saved in `MarketBlog/App_Data/posts.json`. Set `MARKETBLOG_DATA_DIRECTORY` to use a persistent data folder outside the application directory. The `/health` endpoint returns a small JSON status response for local or pipeline checks.
 
 ## Write and publish
 
@@ -19,6 +19,7 @@ Posts are saved in `MarketBlog/App_Data/posts.json`.
 - Required fields: title (120 characters), story (up to 50,000 characters), and author name (60 characters).
 - Optional fields: topic (40 characters) and short intro (220 characters). A preview is generated from the story when the intro is blank.
 - Server-side validation displays field-specific errors and keeps submitted values in the form.
+- Saving a draft and deleting a story show an accessible confirmation on the story list.
 
 ## Build and test
 
