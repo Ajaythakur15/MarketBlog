@@ -2,9 +2,9 @@
 
 ## What the pipeline does
 
-`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit tests, publishes test results and Cobertura coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
+`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit unit tests, then runs the Playwright browser tests against a temporary local instance of MarketBlog. It publishes test results and Core coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
 
-The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. The test assembly is excluded. The local coverage run passed 11 tests and reported 100% line and branch coverage for this Core project.
+The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. Test assemblies are excluded. Browser tests use `Microsoft.Playwright.NUnit` and Page Object Model classes under `MarketBlog.UiTests/Pages`. The pipeline installs Chromium, generates a temporary admin password and posts directory, starts the app for the test run, and stops it afterward; it does not touch production data.
 
 ## Connect it to Azure DevOps
 
@@ -27,6 +27,7 @@ From this folder, run:
 dotnet restore MarketBlog.sln -m:1
 dotnet build MarketBlog.sln --configuration Release --no-restore -m:1
 dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release --no-build --settings coverage.runsettings --collect:"XPlat Code Coverage"
+.\scripts\Run-UiTests.ps1 -Configuration Release
 dotnet publish MarketBlog/MarketBlog.csproj --configuration Release --no-restore --output artifacts/MarketBlog
 ```
 
@@ -34,7 +35,7 @@ dotnet publish MarketBlog/MarketBlog.csproj --configuration Release --no-restore
 
 The pipeline publishes a deployable build artifact but does not deploy it to a live site. Production deployment is intentionally pending: no production stage or hosting target has been configured. When you are ready, choose the hosting target (for example, Azure App Service), create an Azure Resource Manager service connection in Project Settings, then add a production deployment stage with an approval check. Store credentials in the service connection, not in the YAML file. Until then, successful runs only build, test, and publish the artifact.
 
-This app currently saves posts to a local JSON file. Set `MARKETBLOG_DATA_DIRECTORY` to keep the data outside the application publish folder. Use persistent shared storage before deploying to an environment where the app's file system is ephemeral. The app exposes `/health` for a simple availability check. Writing, editing, and deleting require the admin password from `MARKETBLOG_ADMIN_PASSWORD`; configure it as a protected secret when you create a deployment, never as a committed YAML value.
+This app currently saves posts and ASP.NET authentication/antiforgery keys under `MARKETBLOG_DATA_DIRECTORY` (defaulting to `App_Data`). Use a private persistent directory before deploying to an environment where the app's file system is ephemeral, and never commit the generated `keys` directory. The app exposes `/health` for a simple availability check. Writing, editing, and deleting require the admin password from `MARKETBLOG_ADMIN_PASSWORD`; configure it as a protected secret when you create a deployment, never as a committed YAML value.
 
 ## Framework support
 

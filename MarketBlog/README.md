@@ -10,7 +10,7 @@ A single-writer blogging app built with C# and ASP.NET Core 8.
 
 Or run `dotnet run --project MarketBlog/MarketBlog.csproj` from this folder.
 
-Posts are saved in `MarketBlog/App_Data/posts.json`. Set `MARKETBLOG_DATA_DIRECTORY` to use a persistent data folder outside the application directory. The `/health` endpoint returns a small JSON status response for local or pipeline checks.
+Posts and ASP.NET antiforgery/authentication keys are stored under `MarketBlog/App_Data`. Set `MARKETBLOG_DATA_DIRECTORY` to use a persistent data folder outside the application directory. Keep this folder private and persistent; the keys are ignored by Git. The `/health` endpoint returns a small JSON status response for local or pipeline checks.
 
 To run locally with writer access in PowerShell, set a password in the current terminal before starting the app:
 
@@ -39,9 +39,10 @@ From this folder:
 dotnet restore MarketBlog.sln -m:1
 dotnet build MarketBlog.sln --configuration Release --no-restore -m:1
 dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release --no-build --settings coverage.runsettings --collect:"XPlat Code Coverage"
+.\scripts\Run-UiTests.ps1 -Configuration Release
 ```
 
-The NUnit cases use Arrange, Act, Assert sections. Coverage settings are scoped to `MarketBlog.Core`, which contains the app's validation logic.
+The NUnit unit tests use Arrange, Act, Assert sections. Browser tests live in `MarketBlog.UiTests` and use Playwright with Page Object Model classes under `MarketBlog.UiTests/Pages`. The UI test script installs Chromium if needed, starts the app with isolated temporary storage and an isolated admin password, runs the browser tests, and stops the app afterward. Coverage settings are scoped to `MarketBlog.Core`, which contains the app's validation logic.
 
 ## CI/CD
 

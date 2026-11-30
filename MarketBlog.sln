@@ -9,6 +9,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketBlog.Tests", "MarketB
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketBlog.Core", "MarketBlog.Core\MarketBlog.Core.csproj", "{B2F4344C-D6EE-43A1-A739-6A7F95E2D8FF}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketBlog.UiTests", "MarketBlog.UiTests\MarketBlog.UiTests.csproj", "{138E2ECB-131D-455A-A988-8FFF943D1F2D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -30,5 +32,9 @@ Global
 		{B2F4344C-D6EE-43A1-A739-6A7F95E2D8FF}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B2F4344C-D6EE-43A1-A739-6A7F95E2D8FF}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B2F4344C-D6EE-43A1-A739-6A7F95E2D8FF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{138E2ECB-131D-455A-A988-8FFF943D1F2D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{138E2ECB-131D-455A-A988-8FFF943D1F2D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{138E2ECB-131D-455A-A988-8FFF943D1F2D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{138E2ECB-131D-455A-A988-8FFF943D1F2D}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

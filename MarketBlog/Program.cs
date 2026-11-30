@@ -2,12 +2,22 @@ using MarketBlog;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
+var configuredDataDirectory = Environment.GetEnvironmentVariable("MARKETBLOG_DATA_DIRECTORY");
+var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
+    ? Path.Combine(builder.Environment.ContentRootPath, "App_Data")
+    : Path.GetFullPath(configuredDataDirectory);
+Directory.CreateDirectory(dataDirectory);
+var keyDirectory = Path.Combine(dataDirectory, "keys");
+Directory.CreateDirectory(keyDirectory);
+
 builder.Services.AddAntiforgery();
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -26,12 +36,7 @@ app.UseAuthorization();
 app.UseStaticFiles();
 var antiforgery = app.Services.GetRequiredService<IAntiforgery>();
 var adminPassword = Environment.GetEnvironmentVariable("MARKETBLOG_ADMIN_PASSWORD");
-var configuredDataDirectory = Environment.GetEnvironmentVariable("MARKETBLOG_DATA_DIRECTORY");
-var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
-    ? Path.Combine(app.Environment.ContentRootPath, "App_Data")
-    : Path.GetFullPath(configuredDataDirectory);
 var dataFile = Path.Combine(dataDirectory, "posts.json");
-Directory.CreateDirectory(Path.GetDirectoryName(dataFile)!);
 var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
 var gate = new SemaphoreSlim(1, 1);
 
@@ -117,7 +122,7 @@ app.MapGet("/", async (HttpRequest request) =>
     var all = await LoadPosts(); var published = all.Where(p => p.IsPublished).OrderByDescending(p => p.PublishedAt).ToList();
     var cards = published.Count == 0 ? $"<div class='empty'><div class='empty-icon'>✳</div><h2>Your first story starts here.</h2><p>Write something worth sharing, then publish it for the world to read.</p><a class='button' href='{(isAdmin ? "/write" : "/admin/login")}'>{(isAdmin ? "Create your first post" : "Writer sign in")} <span>↗</span></a></div>" : $"<div class='grid'>{string.Join("", published.Select(p => Card(p, isAdmin, csrfToken)))}</div>";
     var categories = published.Select(p => string.IsNullOrWhiteSpace(p.Category) ? "Notes" : p.Category.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToList();
-    var storyTools = published.Count == 0 ? "" : $$$"""<section class="story-tools" aria-label="Search and filter stories"><label class="story-search"><span aria-hidden="true">⌕</span><input id="story-search" type="search" placeholder="Search stories, authors, or ideas" aria-label="Search stories"><kbd>/</kbd></label><div class="topic-filters" role="group" aria-label="Filter stories by topic"><button class="topic-chip active" type="button" data-topic="*" aria-pressed="true">All topics</button>{{{string.Join("", categories.Select(c => $"<button class=\"topic-chip\" type=\"button\" data-topic=\"{E(c)}\" aria-pressed=\"false\">{E(c)}</button>"))}}}</div><p class="story-count" aria-live="polite"><strong>{{{published.Count}}}</strong> stories</p><p class="no-matches" hidden>No stories match that search. Try another word or topic.</p></section><script>const storyCards=[...document.querySelectorAll('.card')],searchBox=document.querySelector('#story-search'),topicButtons=[...document.querySelectorAll('.topic-chip')],countLabel=document.querySelector('.story-count strong'),noMatches=document.querySelector('.no-matches');let activeTopic='*';function filterStories(){const query=searchBox.value.trim().toLocaleLowerCase();let shown=0;for(const card of storyCards){const matchesTopic=activeTopic==='*'||card.dataset.category.toLocaleLowerCase()===activeTopic.toLocaleLowerCase();const matchesQuery=card.dataset.search.toLocaleLowerCase().includes(query);card.hidden=!(matchesTopic&&matchesQuery);if(!card.hidden)shown++;}countLabel.textContent=shown;noMatches.hidden=shown!==0;}searchBox.addEventListener('input',filterStories);topicButtons.forEach(button=>button.addEventListener('click',()=>{activeTopic=button.dataset.topic;topicButtons.forEach(item=>{const selected=item===button;item.classList.toggle('active',selected);item.setAttribute('aria-pressed',String(selected));});filterStories();}));document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();searchBox.focus();}});</script>""";
+    var storyTools = published.Count == 0 ? "" : $$$"""<section class="story-tools" aria-label="Search and filter stories"><label class="story-search"><span aria-hidden="true">⌕</span><input id="story-search" type="search" placeholder="Search stories, authors, or ideas" aria-label="Search stories"><kbd>/</kbd></label><div class="topic-filters" role="group" aria-label="Filter stories by topic"><button class="topic-chip active" type="button" data-topic="*" aria-pressed="true">All topics</button>{{{string.Join("", categories.Select(c => $"<button class=\"topic-chip\" type=\"button\" data-topic=\"{E(c)}\" aria-pressed=\"false\">{E(c)}</button>"))}}}</div><p class="story-count" aria-live="polite"><strong>{{{published.Count}}}</strong> stories</p><p class="no-matches" hidden>No stories match that search. Try another word or topic.</p></section><script>document.addEventListener('DOMContentLoaded',()=>{const storyCards=[...document.querySelectorAll('.card')],searchBox=document.querySelector('#story-search'),topicButtons=[...document.querySelectorAll('.topic-chip')],countLabel=document.querySelector('.story-count strong'),noMatches=document.querySelector('.no-matches');let activeTopic='*';function filterStories(){const query=searchBox.value.trim().toLocaleLowerCase();let shown=0;for(const card of storyCards){const matchesTopic=activeTopic==='*'||card.dataset.category.toLocaleLowerCase()===activeTopic.toLocaleLowerCase();const matchesQuery=card.dataset.search.toLocaleLowerCase().includes(query);card.hidden=!(matchesTopic&&matchesQuery);if(!card.hidden)shown++;}countLabel.textContent=shown;noMatches.hidden=shown!==0;}searchBox.addEventListener('input',filterStories);topicButtons.forEach(button=>button.addEventListener('click',()=>{activeTopic=button.dataset.topic;topicButtons.forEach(item=>{const selected=item===button;item.classList.toggle('active',selected);item.setAttribute('aria-pressed',String(selected));});filterStories();}));document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();searchBox.focus();}});});</script>""";
     var drafts = isAdmin ? all.Where(p => !p.IsPublished).OrderByDescending(p => p.UpdatedAt).ToList() : [];
     var draftSection = drafts.Count == 0 ? "" : $"<section class='drafts'><h3>Your drafts <span>{drafts.Count}</span></h3><div class='draft-list'>{string.Join("", drafts.Select(p => $"<a href='/edit/{p.Id}'><span>{E(p.Title)}</span><small>Edited {p.UpdatedAt:MMM d}</small><b>→</b></a>"))}</div></section>";
     var notice = request.Query.ContainsKey("saved") ? "Draft saved. Pick it up whenever you’re ready." : request.Query.ContainsKey("deleted") ? "Story deleted." : "";

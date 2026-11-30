@@ -57,6 +57,25 @@ steps:
       failIfCoverageEmpty: true
       pathToSources: '$(Build.SourcesDirectory)'
 
+  - task: PowerShell@2
+    displayName: Run Playwright end-to-end tests
+    inputs:
+      targetType: inline
+      script: |
+        & "$(Build.SourcesDirectory)\scripts\Run-UiTests.ps1" -Configuration "$(buildConfiguration)" -ResultsDirectory "$(testResultsDirectory)"
+        if ($LASTEXITCODE -ne 0) { throw "Playwright UI tests failed with exit code $LASTEXITCODE" }
+
+  - task: PublishTestResults@2
+    displayName: Publish Playwright results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '**/ui-tests.trx'
+      searchFolder: '$(testResultsDirectory)'
+      mergeTestResults: true
+      failTaskOnFailedTests: true
+      testRunTitle: MarketBlog Playwright UI tests
+
   - script: >-
       dotnet publish MarketBlog/MarketBlog.csproj
       --configuration $(buildConfiguration)
