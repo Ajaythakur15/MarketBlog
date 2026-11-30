@@ -42,7 +42,7 @@ dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release --n
 .\scripts\Run-UiTests.ps1 -Configuration Release
 ```
 
-The NUnit unit tests use Arrange, Act, Assert sections. Browser tests live in `MarketBlog.UiTests` and use Playwright with Page Object Model classes under `MarketBlog.UiTests/Pages`. The UI suite covers positive writer and reader flows, invalid sign-in and form submission, each field's maximum and over-limit boundary, draft privacy, duplicate slugs, delete cancellation, safe rendering of story markup, and search/topic-filter regressions. The UI test script installs Chromium if needed, starts the app with isolated temporary storage and an isolated admin password, runs the browser tests, and stops the app afterward. Coverage settings are scoped to `MarketBlog.Core`, which contains the app's validation logic.
+The NUnit unit tests use Arrange, Act, Assert sections. Browser tests live in `MarketBlog.UiTests` and use Playwright with Page Object Model classes under `MarketBlog.UiTests/Pages`. The UI suite covers positive writer and reader flows, invalid sign-in and form submission, each field's maximum and over-limit boundary, draft privacy, duplicate slugs, delete cancellation, safe rendering of story markup, and search/topic-filter regressions. The suite can run in Visual Studio Test Explorer: it starts an isolated local app automatically when no test app is supplied. The `Run-UiTests.ps1` helper installs Chromium if needed, starts the app with isolated temporary storage and an isolated admin password, runs the browser tests, and stops the app afterward. Coverage settings are scoped to `MarketBlog.Core`, which contains the app's validation logic.
 
 ## CI/CD
 
