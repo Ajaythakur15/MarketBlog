@@ -12,9 +12,19 @@ Or run `dotnet run --project MarketBlog/MarketBlog.csproj` from this folder.
 
 Posts are saved in `MarketBlog/App_Data/posts.json`. Set `MARKETBLOG_DATA_DIRECTORY` to use a persistent data folder outside the application directory. The `/health` endpoint returns a small JSON status response for local or pipeline checks.
 
+To run locally with writer access in PowerShell, set a password in the current terminal before starting the app:
+
+```powershell
+$env:MARKETBLOG_ADMIN_PASSWORD = Read-Host "Choose an admin password"
+dotnet run --project .\MarketBlog\MarketBlog.csproj
+```
+
+Open `/admin/login` on the local site to sign in. The password is not stored in the repository.
+
 ## Write and publish
 
 - Create, edit, save as draft, publish, and delete stories.
+- Public readers see published stories only; drafts and author controls require writer sign-in.
 - Share published stories using their public URLs and copy-link buttons.
 - Required fields: title (120 characters), story (up to 50,000 characters), and author name (60 characters).
 - Optional fields: topic (40 characters) and short intro (220 characters). A preview is generated from the story when the intro is blank.
@@ -37,4 +47,4 @@ The NUnit cases use Arrange, Act, Assert sections. Coverage settings are scoped 
 
 Azure DevOps is configured in `azure-pipelines.yml`. It builds the solution, publishes NUnit results and coverage, and uploads a deployable artifact. See [docs/CI-CD.md](../docs/CI-CD.md) for Azure Repos setup and deployment notes. A GitHub Actions workflow is also included under `.github/workflows` if you mirror this repository to GitHub.
 
-This starter is designed for a single writer on a trusted local deployment. Before hosting it publicly, add authentication and authorization for writing and deleting posts, and use durable database storage such as SQLite or SQL Server.
+This starter is designed for a single writer. Admin sign-in protects writing, editing, drafts, and deletion. Before public production hosting, use HTTPS, durable database storage such as SQLite or SQL Server, and store the admin password in the hosting secret store.

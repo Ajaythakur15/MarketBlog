@@ -34,7 +34,7 @@ dotnet publish MarketBlog/MarketBlog.csproj --configuration Release --no-restore
 
 The pipeline publishes a deployable build artifact but does not deploy it to a live site. Production deployment is intentionally pending: no production stage or hosting target has been configured. When you are ready, choose the hosting target (for example, Azure App Service), create an Azure Resource Manager service connection in Project Settings, then add a production deployment stage with an approval check. Store credentials in the service connection, not in the YAML file. Until then, successful runs only build, test, and publish the artifact.
 
-This app currently saves posts to a local JSON file. Set `MARKETBLOG_DATA_DIRECTORY` to keep the data outside the application publish folder. Use persistent shared storage before deploying to an environment where the app's file system is ephemeral. The app exposes `/health` for a simple availability check.
+This app currently saves posts to a local JSON file. Set `MARKETBLOG_DATA_DIRECTORY` to keep the data outside the application publish folder. Use persistent shared storage before deploying to an environment where the app's file system is ephemeral. The app exposes `/health` for a simple availability check. Writing, editing, and deleting require the admin password from `MARKETBLOG_ADMIN_PASSWORD`; configure it as a protected secret when you create a deployment, never as a committed YAML value.
 
 ## Framework support
 
