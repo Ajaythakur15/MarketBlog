@@ -4,7 +4,7 @@
 
 `azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit unit tests, then runs the Playwright browser tests against a temporary local instance of MarketBlog. It publishes test results and Core coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
 
-The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. Test assemblies are excluded. Browser tests use `Microsoft.Playwright.NUnit` and Page Object Model classes under `MarketBlog.UiTests/Pages`. The pipeline installs Chromium, generates a temporary admin password and posts directory, starts the app for the test run, and stops it afterward; it does not touch production data.
+The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. Test assemblies are excluded. Browser tests use `Microsoft.Playwright.NUnit` and Page Object Model classes under `MarketBlog.UiTests/Pages`. Positive, negative, edge-case, and regression scenarios cover authentication, authoring, publication, required and maximum-length validation, draft privacy, unique slugs, delete cancellation, safe HTML rendering, search, and topic filters. The pipeline installs Chromium, generates a temporary admin password and posts directory, starts the app for the test run, and stops it afterward; it does not touch production data.
 
 ## Connect it to Azure DevOps
 

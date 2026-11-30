@@ -11,7 +11,10 @@ public sealed class HomePage(IPage page)
     public ILocator WriteStoryLink => Navigation.GetByRole(AriaRole.Link, new() { Name = "Write a story" });
     public ILocator SignOutButton => _page.GetByRole(AriaRole.Button, new() { Name = "Sign out" });
     public ILocator SearchBox => _page.GetByRole(AriaRole.Searchbox, new() { Name = "Search stories" });
+    public ILocator NoMatchesMessage => _page.GetByText("No stories match that search.");
+    public ILocator StoryCount => _page.Locator(".story-count strong");
     public ILocator StoryCard(string title) => _page.Locator(".card").Filter(new() { HasText = title });
+    public ILocator TopicFilter(string topic) => _page.GetByRole(AriaRole.Button, new() { Name = topic, Exact = true });
 
     public Task OpenAsync(string baseUrl) => _page.GotoAsync(baseUrl);
     public Task OpenWriterSignInAsync() => WriterSignInLink.ClickAsync();

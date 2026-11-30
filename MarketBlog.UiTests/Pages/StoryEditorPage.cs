@@ -12,6 +12,8 @@ public sealed class StoryEditorPage(IPage page)
     public ILocator TopicInput => _page.Locator("#category");
     public ILocator ExcerptInput => _page.Locator("#excerpt");
     public ILocator StoryInput => _page.Locator("#content");
+    public ILocator ValidationSummary => _page.GetByRole(AriaRole.Alert);
+    public ILocator FieldError(string field) => _page.Locator($"#{field}-error");
 
     public async Task FillAsync(string title, string author, string topic, string excerpt, string content)
     {
