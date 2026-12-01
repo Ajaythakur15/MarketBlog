@@ -49,3 +49,14 @@ The NUnit unit tests use Arrange, Act, Assert sections. Browser tests live in `M
 Azure DevOps is configured in `azure-pipelines.yml`. It builds the solution, publishes NUnit results and coverage, and uploads a deployable artifact. See [docs/CI-CD.md](../docs/CI-CD.md) for Azure Repos setup and deployment notes. A GitHub Actions workflow is also included under `.github/workflows` if you mirror this repository to GitHub.
 
 This starter is designed for a single writer. Admin sign-in protects writing, editing, drafts, and deletion. Before public production hosting, use HTTPS, durable database storage such as SQLite or SQL Server, and store the admin password in the hosting secret store.
+
+## QA CI/CD demo notes
+
+The QA pipeline flow for the latest push is:
+
+1. A push to `master` starts the Azure DevOps build pipeline.
+2. CI restores and builds the .NET 8 solution, runs NUnit unit tests with coverage, and runs the available integration and Playwright/Reqnroll browser tests.
+3. CI publishes test results, coverage, and a deployable application artifact.
+4. The release pipeline can deploy that artifact to the self-hosted Windows agent on the developer PC for a local deployment demonstration.
+
+The latest build shown in Azure DevOps, `MarketBlog build #20261201.2`, succeeded. The duplicate release definitions `New release pipeline (1)` and `New release pipeline (2)` were disabled. The remaining local-agent release is a demonstration target; production deployment is not configured because a production server is not available. The GitHub Actions workflow builds, tests, and packages the application; it does not deploy to GitHub Pages or production.
