@@ -1,7 +1,8 @@
-name: Blog CI
+name: MarketBlog .NET CI
 
 on:
   push:
+    branches: [main, master]
   pull_request:
     branches: [main, master]
   workflow_dispatch:
@@ -10,23 +11,24 @@ permissions:
   contents: read
 
 concurrency:
-  group: blog-ci-${{ github.workflow }}-${{ github.ref }}
+  group: marketblog-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build-test-publish:
-    name: Build, test, coverage, and publish
-    runs-on: ubuntu-latest
+  build-test-package:
+    name: Build, test, and package
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - name: Check out source
         uses: actions/checkout@v7
 
-      - name: Set up .NET
+      - name: Set up .NET SDK
         uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
-      - name: Restore dependencies
+      - name: Restore solution
         run: dotnet restore MarketBlog.sln -m:1
 
       - name: Build solution
@@ -40,32 +42,49 @@ jobs:
           --no-restore
           --settings coverage.runsettings
           --collect:"XPlat Code Coverage"
-          --logger "trx;LogFileName=tests.trx"
-          --results-directory TestResults
+          --logger "trx;LogFileName=unit-tests.trx"
+          --results-directory "${{ runner.temp }}/TestResults/Unit"
 
-      - name: Publish deployable app
+      - name: Run HTTP integration tests
+        if: ${{ hashFiles('MarketBlog.IntegrationTests/MarketBlog.IntegrationTests.csproj') != '' }}
         run: >-
-          dotnet publish MarketBlog/MarketBlog.csproj
+          dotnet test MarketBlog.IntegrationTests/MarketBlog.IntegrationTests.csproj
           --configuration Release
-          --no-restore
           --no-build
-          --output artifacts/MarketBlog
+          --no-restore
+          --logger "trx;LogFileName=integration-tests.trx"
+          --results-directory "${{ runner.temp }}/TestResults/Integration"
 
-      - name: Upload test and coverage reports
-        if: always()
-        uses: actions/upload-artifact@v7
+      - name: Run Playwright browser tests
+        if: ${{ hashFiles('MarketBlog.UiTests/MarketBlog.UiTests.csproj') != '' }}
+        env:
+          MARKETBLOG_UI_TEMP_ROOT: ${{ runner.temp }}/MarketBlogUiTests
+        run: .\scripts\Run-UiTests.ps1 -Configuration Release -ResultsDirectory "${{ runner.temp }}/TestResults/UI"
+
+      - name: Upload test results and coverage
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
         with:
-          name: test-and-coverage-reports
-          path: TestResults/
+          name: MarketBlog-QA-Results
+          path: ${{ runner.temp }}/TestResults/
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Upload deployable app
-        if: success()
-        uses: actions/upload-artifact@v7
+      - name: Publish application package
+        if: ${{ success() }}
+        run: >-
+          dotnet publish MarketBlog/MarketBlog.csproj
+          --configuration Release
+          --no-build
+          --no-restore
+          --output "${{ runner.temp }}/MarketBlogPublish"
+
+      - name: Upload application package
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v6
         with:
-          name: MarketBlog-release
-          path: artifacts/MarketBlog/
+          name: MarketBlog
+          path: ${{ runner.temp }}/MarketBlogPublish/
           if-no-files-found: error
           retention-days: 14
 
