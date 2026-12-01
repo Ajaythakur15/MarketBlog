@@ -2,9 +2,9 @@
 
 ## What the pipeline does
 
-`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs the NUnit unit tests, then runs the Playwright browser tests against a temporary local instance of MarketBlog. It publishes test results and Core coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
+`azure-pipelines.yml` runs on pushes to `main` or `master`. It installs the .NET SDK, restores and builds the solution, runs NUnit unit tests, runs HTTP integration tests against an isolated temporary app, then runs the Playwright browser tests against another temporary local instance of MarketBlog. It publishes each test result set and Core coverage to the Azure Pipelines run, then creates a `MarketBlog` artifact with `dotnet publish` output. The pipeline targets the `Default` Windows self-hosted agent pool, since this organization currently has no Microsoft-hosted parallel jobs. The agent must be online for a run. The artifact is ready to deploy to an ASP.NET Core host.
 
-The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. Test assemblies are excluded. Browser tests use `Microsoft.Playwright.NUnit` and Page Object Model classes under `MarketBlog.UiTests/Pages`. Positive, negative, edge-case, and regression scenarios cover authentication, authoring, publication, required and maximum-length validation, draft privacy, unique slugs, delete cancellation, safe HTML rendering, search, and topic filters. The pipeline installs Chromium, generates a temporary admin password and posts directory, starts the app for the test run, and stops it afterward; it does not touch production data.
+The coverage runsettings scope the report to `MarketBlog.Core`, where the input validation logic lives. Test assemblies are excluded. The HTTP integration suite verifies authentication, antiforgery, persistence, draft privacy, and validation. Browser tests use `Microsoft.Playwright.NUnit` and Page Object Model classes under `MarketBlog.UiTests/Pages`; Reqnroll Gherkin acceptance scenarios are under `MarketBlog.UiTests/Features`. The pipeline installs Chromium and uses isolated temporary app data and credentials; it does not touch production data.
 
 ## Connect it to Azure DevOps
 
@@ -27,6 +27,7 @@ From this folder, run:
 dotnet restore MarketBlog.sln -m:1
 dotnet build MarketBlog.sln --configuration Release --no-restore -m:1
 dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release --no-build --settings coverage.runsettings --collect:"XPlat Code Coverage"
+dotnet test MarketBlog.IntegrationTests/MarketBlog.IntegrationTests.csproj --configuration Release --no-build --no-restore
 .\scripts\Run-UiTests.ps1 -Configuration Release
 dotnet publish MarketBlog/MarketBlog.csproj --configuration Release --no-restore --output artifacts/MarketBlog
 ```

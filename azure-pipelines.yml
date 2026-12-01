@@ -49,6 +49,26 @@ steps:
       failTaskOnFailedTests: true
       testRunTitle: MarketBlog NUnit tests
 
+  - script: >-
+      dotnet test MarketBlog.IntegrationTests/MarketBlog.IntegrationTests.csproj
+      --configuration $(buildConfiguration)
+      --no-build
+      --no-restore
+      --logger "trx;LogFileName=integration-tests.trx"
+      --results-directory "$(testResultsDirectory)/Integration"
+    displayName: Run HTTP integration tests
+
+  - task: PublishTestResults@2
+    displayName: Publish integration test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '**/integration-tests.trx'
+      searchFolder: '$(testResultsDirectory)'
+      mergeTestResults: true
+      failTaskOnFailedTests: true
+      testRunTitle: MarketBlog HTTP integration tests
+
   - task: PublishCodeCoverageResults@2
     displayName: Publish code coverage
     condition: succeededOrFailed()
