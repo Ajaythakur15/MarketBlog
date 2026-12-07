@@ -12,7 +12,7 @@ pool:
 
 variables:
   buildConfiguration: Release
-  testResultsDirectory: '$(Agent.TempDirectory)/TestResults'
+  testResultsDirectory: '$(Agent.TempDirectory)/TestResults/$(Build.BuildId)'
 
 steps:
   - task: UseDotNet@2
@@ -95,6 +95,33 @@ steps:
       mergeTestResults: true
       failTaskOnFailedTests: true
       testRunTitle: MarketBlog Playwright UI tests
+
+  - task: PowerShell@2
+    displayName: Refresh Excel QA run summary
+    condition: succeededOrFailed()
+    inputs:
+      targetType: inline
+      script: |
+        $reportDirectory = "$(Build.ArtifactStagingDirectory)\QA"
+        New-Item -ItemType Directory -Force -Path $reportDirectory | Out-Null
+        & "$(Build.SourcesDirectory)\scripts\Update-QA-Summary.ps1" `
+          -WorkbookPath "$(Build.SourcesDirectory)\MarketBlog-Test-Cases.xlsx" `
+          -OutputWorkbookPath "$reportDirectory\MarketBlog-Test-Cases.xlsx" `
+          -UnitTrxPath "$(testResultsDirectory)\tests.trx" `
+          -IntegrationTrxPath "$(testResultsDirectory)\Integration\integration-tests.trx" `
+          -UiTrxPath "$(testResultsDirectory)\ui-tests.trx" `
+          -Configuration "$(buildConfiguration)" `
+          -Target "CI isolated app at 127.0.0.1:5089" `
+          -AllowMissing
+        if (-not $?) { throw "Failed to refresh the Excel QA run summary." }
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish refreshed QA workbook
+    condition: succeededOrFailed()
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)/QA'
+      artifact: MarketBlog-QA-Report
+      publishLocation: pipeline
 
   - script: >-
       dotnet publish MarketBlog/MarketBlog.csproj

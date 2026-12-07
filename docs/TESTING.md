@@ -29,6 +29,29 @@ dotnet build MarketBlog.sln --configuration Release
 
 The helper installs Chromium if needed and runs the Playwright/Reqnroll browser tests against an isolated app and temporary SQLite database. The same UI project can run in Visual Studio Test Explorer; its setup starts an isolated app automatically when test-runner environment variables are not supplied. Production data is not used.
 
+## Run all suites and refresh the Excel summary
+
+Use the combined runner for a complete local QA pass:
+
+```powershell
+.\scripts\Run-Final-QA.ps1 -Configuration Release
+```
+
+It restores and builds the solution, runs unit, HTTP integration, and Playwright/Reqnroll browser tests into a new timestamped `TestResults/QA/<run-id>` folder, then updates `MarketBlog-Test-Cases.xlsx` from only those TRX files. The execution date comes from the latest TRX finish time; result statuses, durations, failures, totals, and pass rate are refreshed from the run. The pass-rate denominator is executed checks (`Passed + Failed`); skipped tests remain a separate count. Close the workbook in Excel before running so the file is not locked.
+
+Running a suite directly from `dotnet test` or Visual Studio Test Explorer does not invoke the workbook updater. After running all suites manually, refresh the summary with:
+
+```powershell
+.\scripts\Update-QA-Summary.ps1 `
+  -WorkbookPath .\MarketBlog-Test-Cases.xlsx `
+  -UnitTrxPath .\TestResults\FinalQA\unit-tests.trx `
+  -IntegrationTrxPath .\TestResults\FinalQA\Integration\integration-tests.trx `
+  -UiTrxPath .\TestResults\FinalQA\Ui\ui-tests.trx `
+  -Configuration Release
+```
+
+Azure Pipelines also refreshes a copy and publishes it as the `MarketBlog-QA-Report` pipeline artifact. Download that artifact from the build run to view the run-specific workbook; the pipeline does not commit generated reports back to the repository.
+
 ## Test project boundaries
 
 MarketBlog follows the separate-project pattern for learning and for keeping test runs explicit:
