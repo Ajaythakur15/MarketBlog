@@ -6,3 +6,6 @@ TestResults/
 **/TestResults/
 artifacts/
 MarketBlog/App_Data/keys/
+MarketBlog/App_Data/*.db
+MarketBlog/App_Data/*.db-shm
+MarketBlog/App_Data/*.db-wal

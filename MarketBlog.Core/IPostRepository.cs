@@ -1,8 +1,8 @@
 namespace MarketBlog;
 
 /// <summary>
-/// Persistence boundary for blog posts. The current adapter uses JSON files;
-/// a future database adapter can implement this interface without changing routes.
+/// Persistence boundary for blog posts. The current adapter uses SQLite;
+/// alternative database providers can implement this interface without changing routes.
 /// </summary>
 public interface IPostRepository
 {

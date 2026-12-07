@@ -12,6 +12,8 @@ public sealed class UiTestServer
     private const string BaseUrlVariable = "MARKETBLOG_UI_BASE_URL";
     private const string PasswordVariable = "MARKETBLOG_ADMIN_PASSWORD";
     private const string DataDirectoryVariable = "MARKETBLOG_DATA_DIRECTORY";
+    private const string DatabasePathVariable = "MARKETBLOG_DATABASE_PATH";
+    private const string LegacyPostsPathVariable = "MARKETBLOG_LEGACY_POSTS_PATH";
 
     private readonly StringBuilder _output = new();
     private readonly object _outputLock = new();
@@ -20,6 +22,8 @@ public sealed class UiTestServer
     private string? _originalBaseUrl;
     private string? _originalAdminPassword;
     private string? _originalDataDirectory;
+    private string? _originalDatabasePath;
+    private string? _originalLegacyPostsPath;
     private bool _ownsApp;
 
     [OneTimeSetUp]
@@ -28,6 +32,8 @@ public sealed class UiTestServer
         _originalBaseUrl = Environment.GetEnvironmentVariable(BaseUrlVariable);
         _originalAdminPassword = Environment.GetEnvironmentVariable(PasswordVariable);
         _originalDataDirectory = Environment.GetEnvironmentVariable(DataDirectoryVariable);
+        _originalDatabasePath = Environment.GetEnvironmentVariable(DatabasePathVariable);
+        _originalLegacyPostsPath = Environment.GetEnvironmentVariable(LegacyPostsPathVariable);
 
         // Azure Pipelines and Run-UiTests.ps1 already start an isolated app and provide its credentials.
         if (!string.IsNullOrWhiteSpace(_originalBaseUrl) && !string.IsNullOrWhiteSpace(_originalAdminPassword))
@@ -40,7 +46,7 @@ public sealed class UiTestServer
         var root = FindRepositoryRoot();
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? "Debug";
         var appDirectory = Path.Combine(root, "MarketBlog");
-        var appDll = Path.Combine(appDirectory, "bin", configuration, "net8.0", "MarketBlog.dll");
+        var appDll = Path.Combine(appDirectory, "bin", configuration, "net10.0", "MarketBlog.dll");
         if (!File.Exists(appDll))
             throw new FileNotFoundException($"Build the solution before running browser tests. Application DLL not found: {appDll}");
 
@@ -51,10 +57,14 @@ public sealed class UiTestServer
         if (string.IsNullOrWhiteSpace(tempRoot)) tempRoot = Path.GetTempPath();
         _testDataDirectory = Path.Combine(tempRoot, "MarketBlogUiTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_testDataDirectory);
+        var databasePath = Path.Combine(_testDataDirectory, "marketblog.db");
+        var legacyPostsPath = Path.Combine(_testDataDirectory, "no-legacy-posts.json");
 
         Environment.SetEnvironmentVariable(BaseUrlVariable, baseUrl);
         Environment.SetEnvironmentVariable(PasswordVariable, password);
         Environment.SetEnvironmentVariable(DataDirectoryVariable, _testDataDirectory);
+        Environment.SetEnvironmentVariable(DatabasePathVariable, databasePath);
+        Environment.SetEnvironmentVariable(LegacyPostsPathVariable, legacyPostsPath);
 
         var startInfo = new ProcessStartInfo("dotnet")
         {
@@ -69,6 +79,8 @@ public sealed class UiTestServer
         startInfo.ArgumentList.Add(baseUrl);
         startInfo.Environment[PasswordVariable] = password;
         startInfo.Environment[DataDirectoryVariable] = _testDataDirectory;
+        startInfo.Environment[DatabasePathVariable] = databasePath;
+        startInfo.Environment[LegacyPostsPathVariable] = legacyPostsPath;
 
         _appProcess = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         _appProcess.OutputDataReceived += (_, eventArgs) => AppendOutput(eventArgs.Data);
@@ -106,6 +118,8 @@ public sealed class UiTestServer
         Environment.SetEnvironmentVariable(BaseUrlVariable, _originalBaseUrl);
         Environment.SetEnvironmentVariable(PasswordVariable, _originalAdminPassword);
         Environment.SetEnvironmentVariable(DataDirectoryVariable, _originalDataDirectory);
+        Environment.SetEnvironmentVariable(DatabasePathVariable, _originalDatabasePath);
+        Environment.SetEnvironmentVariable(LegacyPostsPathVariable, _originalLegacyPostsPath);
 
         if (_testDataDirectory is not null && Directory.Exists(_testDataDirectory))
         {

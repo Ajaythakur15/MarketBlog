@@ -27,7 +27,7 @@ dotnet build MarketBlog.sln --configuration Release
 .\scripts\Run-UiTests.ps1 -Configuration Release
 ```
 
-The helper installs Chromium if needed and runs the 22 Playwright/Reqnroll browser tests against isolated temporary app data. The same UI project can run in Visual Studio Test Explorer; its setup starts an isolated app automatically when test-runner environment variables are not supplied. Production data is not used.
+The helper installs Chromium if needed and runs the Playwright/Reqnroll browser tests against an isolated app and temporary SQLite database. The same UI project can run in Visual Studio Test Explorer; its setup starts an isolated app automatically when test-runner environment variables are not supplied. Production data is not used.
 
 ## Test project boundaries
 
@@ -36,10 +36,12 @@ MarketBlog follows the separate-project pattern for learning and for keeping tes
 | Project | What it verifies | Infrastructure used |
 | --- | --- | --- |
 | `MarketBlog.Tests` | Fast unit tests for password verification and post-input validation | No database, network, or deployed service; these rules are pure code, so mocks are not needed |
-| `MarketBlog.IntegrationTests` | HTTP routes, authentication, antiforgery, publish/draft behavior, and persistence | Starts the local app on a temporary loopback port and gives it a unique temporary JSON data directory per test |
-| `MarketBlog.UiTests` | Browser journeys and acceptance scenarios | Starts an isolated local app and drives Chromium with Playwright/Reqnroll |
+| `MarketBlog.IntegrationTests` | HTTP routes, authentication, antiforgery, publish/draft behavior, and persistence | Starts the local app on a temporary loopback port and uses a temporary SQLite database initialized once for the test project; post rows are cleared before each test |
+| `MarketBlog.UiTests` | Browser journeys and acceptance scenarios | Starts an isolated local app with a temporary SQLite database and drives Chromium with Playwright/Reqnroll |
 
-The integration tests are **not** tests against a deployed service or a real database. MarketBlog currently persists posts to `posts.json` through `IPostRepository`; `JsonPostRepository` is the current adapter. The integration suite exercises that real persistence code using disposable test data. It starts and stops the app for each test, so test records do not leak between runs. The unit-test project does not need a mocked database because the code it covers has no database dependency. When a database is introduced, add a database-backed `IPostRepository` adapter and configure it only for integration tests against a dedicated disposable test instance. Initialize the test database connection and apply migrations once per integration-test project/run, then reset or isolate mutable data for each test. Keep unit tests on fakes/mocks; never point tests at production data.
+The integration suite exercises a real SQLite database through the app; it does not call a deployed service or production database. Its assembly setup creates one temporary database and applies EF Core migrations once per test run. Each test clears the `Posts` table before the app starts, and the app uses the same database file for that test. The UI suite uses a separate temporary database for every run. `MarketBlog.Tests` stays independent of persistence and tests pure validation/password rules, so it does not need artificial database mocks. If repository-consuming domain services are added later, give unit tests a fake `IPostRepository`. Never point tests at production data.
+
+The app stores its default SQLite file at `MarketBlog/App_Data/marketblog.db`. `MARKETBLOG_DATABASE_PATH` can override the path; tests set it to a temporary location. EF Core applies checked-in migrations at app startup. On first startup, the app imports existing `App_Data/posts.json` once into SQLite, records that import in the database, and leaves the original JSON file untouched.
 
 The Azure pipeline invokes each project separately and publishes each test result set separately. Read each run's passed, failed, and skipped counts independently: skipped/not-run tests are not passes. Only compare pass percentages using tests that actually executed (`Passed / (Passed + Failed)`); show skipped tests as a separate count.
 
@@ -49,6 +51,13 @@ For local runs, execute the same suites independently:
 dotnet test MarketBlog.Tests/MarketBlog.Tests.csproj --configuration Release
 dotnet test MarketBlog.IntegrationTests/MarketBlog.IntegrationTests.csproj --configuration Release
 .\scripts\Run-UiTests.ps1 -Configuration Release
+```
+
+Create a schema migration after changing the database model:
+
+```powershell
+dotnet tool restore
+dotnet ef migrations add DescriptiveMigrationName --project MarketBlog/MarketBlog.csproj --startup-project MarketBlog/MarketBlog.csproj --output-dir Migrations
 ```
 
 ## Manual and automated QA coverage

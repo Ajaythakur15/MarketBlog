@@ -7,9 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $appDirectory = Join-Path $repositoryRoot 'MarketBlog'
-$appDll = Join-Path $appDirectory "bin\$Configuration\net8.0\MarketBlog.dll"
+$appDll = Join-Path $appDirectory "bin\$Configuration\net10.0\MarketBlog.dll"
 $uiTestProject = Join-Path $repositoryRoot 'MarketBlog.UiTests\MarketBlog.UiTests.csproj'
-$playwrightScript = Join-Path $repositoryRoot "MarketBlog.UiTests\bin\$Configuration\net8.0\playwright.ps1"
+$playwrightScript = Join-Path $repositoryRoot "MarketBlog.UiTests\bin\$Configuration\net10.0\playwright.ps1"
 $baseUrl = if ($env:MARKETBLOG_UI_BASE_URL) { $env:MARKETBLOG_UI_BASE_URL } else { 'http://127.0.0.1:5089' }
 $testTempRoot = if ($env:MARKETBLOG_UI_TEMP_ROOT) { $env:MARKETBLOG_UI_TEMP_ROOT } else { [IO.Path]::GetTempPath() }
 $testDataDirectory = Join-Path $testTempRoot "MarketBlogUiTests\$([guid]::NewGuid().ToString('N'))"
@@ -19,6 +19,8 @@ $appProcess = $null
 $previousAdminPassword = $env:MARKETBLOG_ADMIN_PASSWORD
 $previousBaseUrl = $env:MARKETBLOG_UI_BASE_URL
 $previousDataDirectory = $env:MARKETBLOG_DATA_DIRECTORY
+$previousDatabasePath = $env:MARKETBLOG_DATABASE_PATH
+$previousLegacyPostsPath = $env:MARKETBLOG_LEGACY_POSTS_PATH
 
 if (!$ResultsDirectory) {
     $ResultsDirectory = Join-Path $repositoryRoot 'TestResults\UiTests'
@@ -33,6 +35,8 @@ if ([string]::IsNullOrWhiteSpace($env:MARKETBLOG_ADMIN_PASSWORD)) {
 }
 $env:MARKETBLOG_UI_BASE_URL = $baseUrl
 $env:MARKETBLOG_DATA_DIRECTORY = $testDataDirectory
+$env:MARKETBLOG_DATABASE_PATH = Join-Path $testDataDirectory 'marketblog.db'
+$env:MARKETBLOG_LEGACY_POSTS_PATH = Join-Path $testDataDirectory 'no-legacy-posts.json'
 
 try {
     Write-Host 'Installing the Playwright Chromium browser if needed...'
@@ -76,4 +80,8 @@ finally {
     else { $env:MARKETBLOG_UI_BASE_URL = $previousBaseUrl }
     if ($null -eq $previousDataDirectory) { Remove-Item Env:MARKETBLOG_DATA_DIRECTORY -ErrorAction SilentlyContinue }
     else { $env:MARKETBLOG_DATA_DIRECTORY = $previousDataDirectory }
+    if ($null -eq $previousDatabasePath) { Remove-Item Env:MARKETBLOG_DATABASE_PATH -ErrorAction SilentlyContinue }
+    else { $env:MARKETBLOG_DATABASE_PATH = $previousDatabasePath }
+    if ($null -eq $previousLegacyPostsPath) { Remove-Item Env:MARKETBLOG_LEGACY_POSTS_PATH -ErrorAction SilentlyContinue }
+    else { $env:MARKETBLOG_LEGACY_POSTS_PATH = $previousLegacyPostsPath }
 }

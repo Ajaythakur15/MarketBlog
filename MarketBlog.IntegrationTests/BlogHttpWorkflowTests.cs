@@ -22,12 +22,13 @@ public sealed class BlogHttpWorkflowTests
     {
         var root = FindRepositoryRoot();
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? "Debug";
-        var appDll = Path.Combine(root, "MarketBlog", "bin", configuration, "net8.0", "MarketBlog.dll");
+        var appDll = Path.Combine(root, "MarketBlog", "bin", configuration, "net10.0", "MarketBlog.dll");
         Assert.That(File.Exists(appDll), Is.True, $"Build the solution first. Missing app: {appDll}");
 
+        _appOutput = "";
+        await IntegrationDatabaseFixture.ResetPostsAsync();
         _baseUrl = $"http://127.0.0.1:{ReservePort()}";
-        _dataDirectory = Path.Combine(Path.GetTempPath(), "MarketBlogIntegrationTests", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dataDirectory);
+        _dataDirectory = IntegrationDatabaseFixture.DataDirectory;
         var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = true };
         _client = new HttpClient(handler) { BaseAddress = new Uri(_baseUrl), Timeout = TimeSpan.FromSeconds(3) };
 
@@ -44,6 +45,9 @@ public sealed class BlogHttpWorkflowTests
         startInfo.ArgumentList.Add(_baseUrl);
         startInfo.Environment["MARKETBLOG_ADMIN_PASSWORD"] = AdminPassword;
         startInfo.Environment["MARKETBLOG_DATA_DIRECTORY"] = _dataDirectory;
+        startInfo.Environment["MARKETBLOG_DATABASE_PATH"] = IntegrationDatabaseFixture.DatabasePath;
+        startInfo.Environment["MARKETBLOG_LEGACY_POSTS_PATH"] = Path.Combine(_dataDirectory, "no-legacy-posts.json");
+        startInfo.Environment["MARKETBLOG_SKIP_DB_MIGRATIONS"] = "true";
         _app = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         _app.OutputDataReceived += (_, args) => { if (args.Data is not null) _appOutput += args.Data + Environment.NewLine; };
         _app.ErrorDataReceived += (_, args) => { if (args.Data is not null) _appOutput += args.Data + Environment.NewLine; };
@@ -72,7 +76,6 @@ public sealed class BlogHttpWorkflowTests
         _client?.Dispose();
         if (_app is { HasExited: false }) _app.Kill(entireProcessTree: true);
         _app?.Dispose();
-        if (Directory.Exists(_dataDirectory)) Directory.Delete(_dataDirectory, recursive: true);
     }
 
     [Test]
@@ -149,7 +152,8 @@ public sealed class BlogHttpWorkflowTests
         Assert.That(story.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         Assert.That(page, Does.Contain(title));
         Assert.That(page, Does.Contain(body));
-        Assert.That(File.Exists(Path.Combine(_dataDirectory, "posts.json")), Is.True);
+        var savedPosts = await IntegrationDatabaseFixture.ReadPostsAsync();
+        Assert.That(savedPosts.Any(post => post.Title == title && post.IsPublished), Is.True);
     }
 
     [Test]
@@ -212,7 +216,7 @@ public sealed class BlogHttpWorkflowTests
         Assert.That(page, Does.Contain("Title is required."));
         Assert.That(page, Does.Contain("Author name is required."));
         Assert.That(page, Does.Contain("Story is required."));
-        Assert.That(File.Exists(Path.Combine(_dataDirectory, "posts.json")), Is.False);
+        Assert.That(await IntegrationDatabaseFixture.ReadPostsAsync(), Is.Empty);
     }
 
     private async Task SignInAsync()

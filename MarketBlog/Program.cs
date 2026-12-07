@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using MarketBlog.Infrastructure;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 
@@ -14,7 +17,18 @@ var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
 Directory.CreateDirectory(dataDirectory);
 var keyDirectory = Path.Combine(dataDirectory, "keys");
 Directory.CreateDirectory(keyDirectory);
-builder.Services.AddSingleton<IPostRepository>(_ => new MarketBlog.Infrastructure.JsonPostRepository(dataDirectory));
+var configuredDatabasePath = Environment.GetEnvironmentVariable("MARKETBLOG_DATABASE_PATH");
+var databasePath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredDatabasePath)
+    ? Path.Combine(dataDirectory, "marketblog.db")
+    : configuredDatabasePath);
+var configuredLegacyPostsPath = Environment.GetEnvironmentVariable("MARKETBLOG_LEGACY_POSTS_PATH");
+var legacyPostsPath = Path.GetFullPath(string.IsNullOrWhiteSpace(configuredLegacyPostsPath)
+    ? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "posts.json")
+    : configuredLegacyPostsPath);
+Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+var connectionString = new SqliteConnectionStringBuilder { DataSource = databasePath }.ToString();
+builder.Services.AddDbContextFactory<MarketBlogDbContext>(options => options.UseSqlite(connectionString));
+builder.Services.AddSingleton<IPostRepository, EfPostRepository>();
 
 builder.Services.AddAntiforgery();
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
@@ -31,7 +45,14 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 var app = builder.Build();
-var postRepository = app.Services.GetRequiredService<IPostRepository>();
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    var dbFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<MarketBlogDbContext>>();
+    await using var db = await dbFactory.CreateDbContextAsync();
+    var skipMigrations = string.Equals(Environment.GetEnvironmentVariable("MARKETBLOG_SKIP_DB_MIGRATIONS"), "true", StringComparison.OrdinalIgnoreCase);
+    if (!skipMigrations) await db.Database.MigrateAsync();
+    await LegacyPostsImporter.ImportIfNeededAsync(db, legacyPostsPath);
+}
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseStaticFiles();
@@ -95,7 +116,7 @@ app.MapPost("/admin/logout", async (HttpContext context) =>
     return Results.Redirect("/");
 }).RequireAuthorization();
 
-app.MapGet("/", async (HttpRequest request) =>
+app.MapGet("/", async (HttpRequest request, IPostRepository postRepository) =>
 {
     var isAdmin = request.HttpContext.User.IsInRole("Admin");
     var csrfToken = isAdmin ? Csrf(request.HttpContext) : "";
@@ -111,8 +132,8 @@ app.MapGet("/", async (HttpRequest request) =>
 });
 
 app.MapGet("/write", (HttpContext context) => { var csrfToken = Csrf(context); return Results.Content(Layout("Write a story", Form(null, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
-app.MapGet("/edit/{id:guid}", async (Guid id, HttpContext context) => { var p=(await postRepository.GetAllAsync()).FirstOrDefault(x=>x.Id==id); if (p is null) return Results.NotFound(); var csrfToken = Csrf(context); return Results.Content(Layout("Edit story", Form(p, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
-app.MapPost("/save", async (HttpRequest req) =>
+app.MapGet("/edit/{id:guid}", async (Guid id, HttpContext context, IPostRepository postRepository) => { var p=(await postRepository.GetAllAsync()).FirstOrDefault(x=>x.Id==id); if (p is null) return Results.NotFound(); var csrfToken = Csrf(context); return Results.Content(Layout("Edit story", Form(p, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
+app.MapPost("/save", async (HttpRequest req, IPostRepository postRepository) =>
 {
     if (!await HasValidCsrf(req.HttpContext)) return Results.BadRequest("Your editor form expired. Reload the page and try again.");
     var f = await req.ReadFormAsync();
@@ -135,8 +156,8 @@ app.MapPost("/save", async (HttpRequest req) =>
     var baseSlug=post.Slug; var n=2; while(posts.Any(x=>x.Id!=post.Id && x.Slug==post.Slug)) post.Slug=$"{baseSlug}-{n++}";
     await postRepository.SaveAllAsync(posts); return Results.Redirect(requestedPublish ? $"/p/{post.Slug}?new=1" : "/?saved=1");
 }).RequireAuthorization();
-app.MapPost("/delete/{id:guid}", async (Guid id, HttpContext context) => { if (!await HasValidCsrf(context)) return Results.BadRequest("Your delete form expired. Reload the page and try again."); var posts=await postRepository.GetAllAsync(); posts.RemoveAll(p=>p.Id==id); await postRepository.SaveAllAsync(posts); return Results.Redirect("/?deleted=1"); }).RequireAuthorization();
-app.MapGet("/p/{slug}", async (string slug, HttpRequest req) =>
+app.MapPost("/delete/{id:guid}", async (Guid id, HttpContext context, IPostRepository postRepository) => { if (!await HasValidCsrf(context)) return Results.BadRequest("Your delete form expired. Reload the page and try again."); var posts=await postRepository.GetAllAsync(); posts.RemoveAll(p=>p.Id==id); await postRepository.SaveAllAsync(posts); return Results.Redirect("/?deleted=1"); }).RequireAuthorization();
+app.MapGet("/p/{slug}", async (string slug, HttpRequest req, IPostRepository postRepository) =>
 {
     var p=(await postRepository.GetAllAsync()).FirstOrDefault(x=>x.Slug==slug && x.IsPublished); if(p is null) return Results.NotFound();
     var isAdmin = req.HttpContext.User.IsInRole("Admin");
