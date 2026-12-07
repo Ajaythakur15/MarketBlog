@@ -15,6 +15,10 @@ variables:
   testResultsDirectory: '$(Agent.TempDirectory)/TestResults/$(Build.BuildId)'
 
 steps:
+  - checkout: self
+    fetchDepth: 0
+    persistCredentials: true
+
   - task: UseDotNet@2
     displayName: Install .NET SDK
     inputs:
