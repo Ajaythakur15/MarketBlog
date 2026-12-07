@@ -15,6 +15,11 @@ variables:
   testResultsDirectory: '$(Agent.TempDirectory)/TestResults/$(Build.BuildId)'
 
 steps:
+  - checkout: self
+    displayName: Checkout repository with push credentials
+    fetchDepth: 0
+    persistCredentials: true
+
   - task: UseDotNet@2
     displayName: Install .NET SDK
     inputs:
@@ -122,6 +127,20 @@ steps:
       targetPath: '$(Build.ArtifactStagingDirectory)/QA'
       artifact: MarketBlog-QA-Report
       publishLocation: pipeline
+
+  - task: PowerShell@2
+    displayName: Commit QA workbook to Azure Repos and GitHub
+    condition: and(succeededOrFailed(), eq(variables['Build.SourceBranch'], 'refs/heads/master'))
+    env:
+      GITHUB_PUSH_TOKEN: $(GITHUB_PUSH_TOKEN)
+    inputs:
+      targetType: filePath
+      filePath: '$(Build.SourcesDirectory)/scripts/Publish-QA-Workbook.ps1'
+      arguments: >-
+        -RepositoryRoot "$(Build.SourcesDirectory)"
+        -WorkbookPath "$(Build.SourcesDirectory)\MarketBlog-Test-Cases.xlsx"
+        -GeneratedWorkbookPath "$(Build.ArtifactStagingDirectory)\QA\MarketBlog-Test-Cases.xlsx"
+        -Branch master
 
   - script: >-
       dotnet publish MarketBlog/MarketBlog.csproj

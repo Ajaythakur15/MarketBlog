@@ -50,7 +50,7 @@ Running a suite directly from `dotnet test` or Visual Studio Test Explorer does 
   -Configuration Release
 ```
 
-Azure Pipelines also refreshes a copy and publishes it as the `MarketBlog-QA-Report` pipeline artifact. Download that artifact from the build run to view the run-specific workbook; the pipeline does not commit generated reports back to the repository.
+Azure Pipelines refreshes and publishes a copy as the `MarketBlog-QA-Report` artifact, then on `master` commits the generated workbook back to both Azure Repos and GitHub. The report commit uses `[skip ci]` so it does not start another build. Configure the Azure permissions and `GITHUB_PUSH_TOKEN` secret described in [CI/CD setup](CI-CD.md#automatically-publish-the-qa-workbook-to-git). If the secret is not configured, the artifact is still published and the pipeline logs a warning; it does not push. The workbook records the run that produced it, while its Git commit is a separate follow-up commit.
 
 ## Test project boundaries
 

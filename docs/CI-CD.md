@@ -19,6 +19,19 @@ Azure Repos Git uses branch policies for PR validation; a YAML `pr:` block does 
 
 No deployment secret is required for build, test, coverage, or artifact publishing.
 
+## Automatically publish the QA workbook to Git
+
+After test execution, the pipeline refreshes `MarketBlog-Test-Cases.xlsx` from that run's TRX files and publishes the `MarketBlog-QA-Report` artifact. On `master`, it then fast-forwards to any newer GitHub commit when histories permit, copies in the generated workbook, and pushes the report commit to both Azure Repos and GitHub. The commit message contains `[skip ci]`, so the report update does not trigger a recursive build. The generated workbook is committed as a new follow-up commit; Azure build results themselves do not change an existing commit.
+
+One-time setup:
+
+1. In Azure DevOps, open **Pipelines → Library** (or **Pipelines → the pipeline → Edit → Variables**) and add a variable named `GITHUB_PUSH_TOKEN`. Mark it **Keep this value secret**. Use a GitHub fine-grained personal access token scoped only to `Ajaythakur15/MarketBlog`, with **Contents: Read and write**. Never put the token in YAML or commit it.
+2. In **Project settings → Repositories → MarketBlog → Security**, grant the pipeline's project Build Service identity the **Contribute** permission on `master`. The script uses the Azure pipeline OAuth credential from checkout; it does not need a PAT for Azure Repos.
+3. Confirm the pipeline is authorized to use the self-hosted `Default` agent pool and that the agent is online.
+4. Run a build on `master`. Confirm the `Commit QA workbook to Azure Repos and GitHub` step succeeds, then check the new `[skip ci]` report commit on both remotes. Download `MarketBlog-QA-Report` from the run for the same workbook as an artifact.
+
+The sync is deliberately limited to `master`; other branches and pull-request builds do not push. It will not force-push. If it finds diverged Azure and GitHub histories, it fails with a message so the branches can be reconciled safely. If `GITHUB_PUSH_TOKEN` is missing, build/test/artifact publication still work, and the sync step warns and skips.
+
 ## Run the same checks locally
 
 From this folder, run:
