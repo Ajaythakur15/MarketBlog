@@ -17,8 +17,19 @@ $ErrorActionPreference = 'Stop'
 function Invoke-Git {
     param([Parameter(Mandatory = $true)][string[]] $GitArguments)
 
-    $output = & git -C $RepositoryRoot @GitArguments 2>&1
-    $exitCode = $LASTEXITCODE
+    # Windows PowerShell reports native stderr as ErrorRecords. Git writes
+    # ordinary progress/status messages there, so don't let the script-wide
+    # Stop preference mistake those messages for a failed git command.
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $output = & git -C $RepositoryRoot @GitArguments 2>&1
+        $exitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+
     if ($output) { $output | ForEach-Object { Write-Host $_ } }
     if ($exitCode -ne 0) {
         throw "git $($GitArguments -join ' ') failed with exit code $exitCode."
