@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using System.Security.Claims;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +14,7 @@ var dataDirectory = string.IsNullOrWhiteSpace(configuredDataDirectory)
 Directory.CreateDirectory(dataDirectory);
 var keyDirectory = Path.Combine(dataDirectory, "keys");
 Directory.CreateDirectory(keyDirectory);
+builder.Services.AddSingleton<IPostRepository>(_ => new MarketBlog.Infrastructure.JsonPostRepository(dataDirectory));
 
 builder.Services.AddAntiforgery();
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
@@ -31,32 +31,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 var app = builder.Build();
+var postRepository = app.Services.GetRequiredService<IPostRepository>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseStaticFiles();
 var antiforgery = app.Services.GetRequiredService<IAntiforgery>();
 var adminPassword = Environment.GetEnvironmentVariable("MARKETBLOG_ADMIN_PASSWORD");
-var dataFile = Path.Combine(dataDirectory, "posts.json");
-var jsonOptions = new JsonSerializerOptions { WriteIndented = true };
-var gate = new SemaphoreSlim(1, 1);
-
-async Task<List<Post>> LoadPosts()
-{
-    await gate.WaitAsync();
-    try { return File.Exists(dataFile) ? JsonSerializer.Deserialize<List<Post>>(await File.ReadAllTextAsync(dataFile)) ?? [] : []; }
-    finally { gate.Release(); }
-}
-async Task SavePosts(List<Post> posts)
-{
-    await gate.WaitAsync();
-    try
-    {
-        var temporaryFile = dataFile + ".tmp";
-        await File.WriteAllTextAsync(temporaryFile, JsonSerializer.Serialize(posts, jsonOptions));
-        File.Move(temporaryFile, dataFile, overwrite: true);
-    }
-    finally { gate.Release(); }
-}
 string E(string? value) => System.Net.WebUtility.HtmlEncode(value ?? "");
 string Slug(string text) { var s = Regex.Replace(text.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-'); return string.IsNullOrEmpty(s) ? "post" : s; }
 string Csrf(HttpContext context)
@@ -119,7 +99,7 @@ app.MapGet("/", async (HttpRequest request) =>
 {
     var isAdmin = request.HttpContext.User.IsInRole("Admin");
     var csrfToken = isAdmin ? Csrf(request.HttpContext) : "";
-    var all = await LoadPosts(); var published = all.Where(p => p.IsPublished).OrderByDescending(p => p.PublishedAt).ToList();
+    var all = await postRepository.GetAllAsync(); var published = all.Where(p => p.IsPublished).OrderByDescending(p => p.PublishedAt).ToList();
     var cards = published.Count == 0 ? $"<div class='empty'><div class='empty-icon'>✳</div><h2>Your first story starts here.</h2><p>Write something worth sharing, then publish it for the world to read.</p><a class='button' href='{(isAdmin ? "/write" : "/admin/login")}'>{(isAdmin ? "Create your first post" : "Writer sign in")} <span>↗</span></a></div>" : $"<div class='grid'>{string.Join("", published.Select(p => Card(p, isAdmin, csrfToken)))}</div>";
     var categories = published.Select(p => string.IsNullOrWhiteSpace(p.Category) ? "Notes" : p.Category.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToList();
     var storyTools = published.Count == 0 ? "" : $$$"""<section class="story-tools" aria-label="Search and filter stories"><label class="story-search"><span aria-hidden="true">⌕</span><input id="story-search" type="search" placeholder="Search stories, authors, or ideas" aria-label="Search stories"><kbd>/</kbd></label><div class="topic-filters" role="group" aria-label="Filter stories by topic"><button class="topic-chip active" type="button" data-topic="*" aria-pressed="true">All topics</button>{{{string.Join("", categories.Select(c => $"<button class=\"topic-chip\" type=\"button\" data-topic=\"{E(c)}\" aria-pressed=\"false\">{E(c)}</button>"))}}}</div><p class="story-count" aria-live="polite"><strong>{{{published.Count}}}</strong> stories</p><p class="no-matches" hidden>No stories match that search. Try another word or topic.</p></section><script>document.addEventListener('DOMContentLoaded',()=>{const storyCards=[...document.querySelectorAll('.card')],searchBox=document.querySelector('#story-search'),topicButtons=[...document.querySelectorAll('.topic-chip')],countLabel=document.querySelector('.story-count strong'),noMatches=document.querySelector('.no-matches');let activeTopic='*';function filterStories(){const query=searchBox.value.trim().toLocaleLowerCase();let shown=0;for(const card of storyCards){const matchesTopic=activeTopic==='*'||card.dataset.category.toLocaleLowerCase()===activeTopic.toLocaleLowerCase();const matchesQuery=card.dataset.search.toLocaleLowerCase().includes(query);card.hidden=!(matchesTopic&&matchesQuery);if(!card.hidden)shown++;}countLabel.textContent=shown;noMatches.hidden=shown!==0;}searchBox.addEventListener('input',filterStories);topicButtons.forEach(button=>button.addEventListener('click',()=>{activeTopic=button.dataset.topic;topicButtons.forEach(item=>{const selected=item===button;item.classList.toggle('active',selected);item.setAttribute('aria-pressed',String(selected));});filterStories();}));document.addEventListener('keydown',event=>{if(event.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)){event.preventDefault();searchBox.focus();}});});</script>""";
@@ -131,7 +111,7 @@ app.MapGet("/", async (HttpRequest request) =>
 });
 
 app.MapGet("/write", (HttpContext context) => { var csrfToken = Csrf(context); return Results.Content(Layout("Write a story", Form(null, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
-app.MapGet("/edit/{id:guid}", async (Guid id, HttpContext context) => { var p=(await LoadPosts()).FirstOrDefault(x=>x.Id==id); if (p is null) return Results.NotFound(); var csrfToken = Csrf(context); return Results.Content(Layout("Edit story", Form(p, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
+app.MapGet("/edit/{id:guid}", async (Guid id, HttpContext context) => { var p=(await postRepository.GetAllAsync()).FirstOrDefault(x=>x.Id==id); if (p is null) return Results.NotFound(); var csrfToken = Csrf(context); return Results.Content(Layout("Edit story", Form(p, csrfToken), true, csrfToken), "text/html"); }).RequireAuthorization();
 app.MapPost("/save", async (HttpRequest req) =>
 {
     if (!await HasValidCsrf(req.HttpContext)) return Results.BadRequest("Your editor form expired. Reload the page and try again.");
@@ -146,19 +126,19 @@ app.MapPost("/save", async (HttpRequest req) =>
     var csrfToken = Csrf(req.HttpContext);
     if (errors.Count > 0)
         return Results.Content(Layout("Check your story", FormData(values, errors, csrfToken), true, csrfToken), "text/html", statusCode: 400);
-    var posts = await LoadPosts(); var hasId = Guid.TryParse(f["id"], out var id); var post = hasId ? posts.FirstOrDefault(x=>x.Id==id) : null;
+    var posts = await postRepository.GetAllAsync(); var hasId = Guid.TryParse(f["id"], out var id); var post = hasId ? posts.FirstOrDefault(x=>x.Id==id) : null;
     if (post is null) { post = new Post { Id=Guid.NewGuid(), CreatedAt=DateTimeOffset.UtcNow }; posts.Add(post); }
     post.Title=title; post.Content=content; post.Author=author; post.Category=category;
     post.Excerpt=string.IsNullOrWhiteSpace(excerpt) ? (content.Length <= 180 ? content : content[..177] + "...") : excerpt;
     post.Slug=Slug(title); post.UpdatedAt=DateTimeOffset.UtcNow;
     var requestedPublish=f["publish"]=="true"; if(requestedPublish && !post.IsPublished) post.PublishedAt=DateTimeOffset.UtcNow; post.IsPublished=requestedPublish;
     var baseSlug=post.Slug; var n=2; while(posts.Any(x=>x.Id!=post.Id && x.Slug==post.Slug)) post.Slug=$"{baseSlug}-{n++}";
-    await SavePosts(posts); return Results.Redirect(requestedPublish ? $"/p/{post.Slug}?new=1" : "/?saved=1");
+    await postRepository.SaveAllAsync(posts); return Results.Redirect(requestedPublish ? $"/p/{post.Slug}?new=1" : "/?saved=1");
 }).RequireAuthorization();
-app.MapPost("/delete/{id:guid}", async (Guid id, HttpContext context) => { if (!await HasValidCsrf(context)) return Results.BadRequest("Your delete form expired. Reload the page and try again."); var posts=await LoadPosts(); posts.RemoveAll(p=>p.Id==id); await SavePosts(posts); return Results.Redirect("/?deleted=1"); }).RequireAuthorization();
+app.MapPost("/delete/{id:guid}", async (Guid id, HttpContext context) => { if (!await HasValidCsrf(context)) return Results.BadRequest("Your delete form expired. Reload the page and try again."); var posts=await postRepository.GetAllAsync(); posts.RemoveAll(p=>p.Id==id); await postRepository.SaveAllAsync(posts); return Results.Redirect("/?deleted=1"); }).RequireAuthorization();
 app.MapGet("/p/{slug}", async (string slug, HttpRequest req) =>
 {
-    var p=(await LoadPosts()).FirstOrDefault(x=>x.Slug==slug && x.IsPublished); if(p is null) return Results.NotFound();
+    var p=(await postRepository.GetAllAsync()).FirstOrDefault(x=>x.Slug==slug && x.IsPublished); if(p is null) return Results.NotFound();
     var isAdmin = req.HttpContext.User.IsInRole("Admin");
     var csrfToken = isAdmin ? Csrf(req.HttpContext) : "";
     var content=string.Join("<br><br>", E(p.Content).Split("\n\n").Select(x=>x.Replace("\n","<br>")));
@@ -188,8 +168,6 @@ string LoginPage(string csrfToken, string? error)
     return $"""<main class="login-wrap"><a class="back" href="/">← Back to stories</a><section class="login-panel"><div class="eyebrow editor-label"><i></i> THE WRITING ROOM</div><h1>Welcome back.</h1><p>Sign in to write, edit, and manage your stories.</p>{alert}<form method="post" action="/admin/login">{csrfToken}<label for="password">ADMIN PASSWORD</label><input id="password" name="password" type="password" autocomplete="current-password" required {disabled}><button class="button" type="submit" {disabled}>Sign in <span>↗</span></button></form></section></main>""";
 }
 app.Run();
-
-class Post { public Guid Id {get;set;} public string Title {get;set;}=""; public string Content {get;set;}=""; public string Author {get;set;}=""; public string Category {get;set;}=""; public string Excerpt {get;set;}=""; public string Slug {get;set;}=""; public bool IsPublished {get;set;} public DateTimeOffset CreatedAt {get;set;}=DateTimeOffset.UtcNow; public DateTimeOffset UpdatedAt {get;set;}=DateTimeOffset.UtcNow; public DateTimeOffset PublishedAt {get;set;}=DateTimeOffset.UtcNow; }
 
 
 
